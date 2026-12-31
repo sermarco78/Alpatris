@@ -1,4 +1,4 @@
-const C='alpatris-v1';
+const C='alpatris-v2';
 self.addEventListener('fetch',e=>{
   const u=new URL(e.request.url);
   if(e.request.method!=='GET'||(u.origin!==location.origin&&u.hostname!=='www.gstatic.com'))return;

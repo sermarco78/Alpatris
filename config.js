@@ -1,8 +1,7 @@
-// Incolla qui i valori del firebaseConfig del progetto Alpatris
 export const CONFIG = {
-  apiKey: "DA_INSERIRE",
-  authDomain: "DA_INSERIRE",
-  databaseURL: "DA_INSERIRE",
-  projectId: "DA_INSERIRE",
-  appId: "DA_INSERIRE"
+  apiKey: "AIzaSyDFS7KRvdboqhpGDN9WxYD9PLBV0ObKxyA",
+  authDomain: "alpatris.firebaseapp.com",
+  databaseURL: "https://alpatris-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "alpatris",
+  appId: "1:249651717541:web:cdca043722b4ed1a98344c"
 };
