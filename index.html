@@ -99,8 +99,8 @@ const views={
     const md=new Date().toISOString().slice(5,10);
     list(data.users).filter(u=>u.birth?.slice(5)===md).forEach(u=>out.push(card('Oggi è il compleanno di '+u.name+' 🎉')));
     out.push(h('Prossimo appuntamento'),next[0]?eventCard(next[0]):card('Nessun evento in programma.'),h('Bacheca'));
-    if(admin()){const t=el('textarea',{placeholder:'Scrivi una comunicazione',rows:3});out.push(card(t,btn('Pubblica',()=>t.value.trim()&&run(D.set(D.push(ref('news')),{text:t.value.trim(),t:now()})),'alt')))}
-    list(data.news).sort((a,b)=>b.t-a.t).forEach(n=>out.push(card(el('p',{textContent:n.text}),el('small',{textContent:when(n.t)}),admin()&&btn('Elimina',()=>confirm('Eliminare?')&&run(D.remove(ref('news/'+n.id)))))));
+    if(staff()){const t=el('textarea',{placeholder:'Scrivi una comunicazione',rows:3});out.push(card(t,btn('Pubblica',()=>t.value.trim()&&run(D.set(D.push(ref('news')),{text:t.value.trim(),t:now()})),'alt')))}
+    list(data.news).sort((a,b)=>b.t-a.t).forEach(n=>out.push(card(el('p',{textContent:n.text}),el('small',{textContent:when(n.t)}),staff()&&btn('Elimina',()=>confirm('Eliminare?')&&run(D.remove(ref('news/'+n.id)))))));
     return out;
   },
   Calendario(){
