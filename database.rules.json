@@ -1,0 +1,43 @@
+{
+  "rules": {
+    "code": {
+      ".read": "root.child('users/'+auth.uid+'/role').val() === 'admin'",
+      ".write": "root.child('users/'+auth.uid+'/role').val() === 'admin'"
+    },
+    "users": {
+      ".read": "root.child('users/'+auth.uid).exists()",
+      "$uid": {
+        ".read": "auth.uid === $uid",
+        ".write": "auth.uid === $uid || root.child('users/'+auth.uid+'/role').val() === 'admin'",
+        ".validate": "newData.hasChildren(['name','role','code']) && (data.exists() || newData.child('code').val() === root.child('code').val())",
+        "role": {
+          ".validate": "newData.val() === data.val() || (!data.exists() && newData.val() === 'player') || root.child('users/'+auth.uid+'/role').val() === 'admin'"
+        }
+      }
+    },
+    "events": {
+      ".read": "root.child('users/'+auth.uid).exists()",
+      "$id": {
+        ".write": "(root.child('users/'+auth.uid+'/role').val() === 'admin' || root.child('users/'+auth.uid+'/role').val() === 'organizzatore')"
+      }
+    },
+    "rsvp": {
+      ".read": "root.child('users/'+auth.uid).exists()",
+      "$id": {
+        ".write": "(root.child('users/'+auth.uid+'/role').val() === 'admin' || root.child('users/'+auth.uid+'/role').val() === 'organizzatore') && !newData.exists()",
+        "$uid": {
+          ".write": "auth.uid === $uid && root.child('users/'+auth.uid).exists() && now < root.child('events/'+$id+'/deadline').val()",
+          ".validate": "newData.child('t').val() === now || (data.child('s').val() === 'y' && newData.child('s').val() === 'y' && newData.child('t').val() === data.child('t').val())"
+        }
+      }
+    },
+    "news": {
+      ".read": "root.child('users/'+auth.uid).exists()",
+      ".write": "root.child('users/'+auth.uid+'/role').val() === 'admin'"
+    },
+    "money": {
+      ".read": "root.child('users/'+auth.uid).exists()",
+      ".write": "root.child('users/'+auth.uid+'/role').val() === 'admin'"
+    }
+  }
+}

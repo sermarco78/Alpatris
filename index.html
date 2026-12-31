@@ -1,0 +1,168 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Alpatris</title><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#101c5c">
+<style>
+:root{--blue:#101c5c;--gold:#f7c41f;--bg:#f4f5fb;--card:#fff;--ink:#151a33}
+@media(prefers-color-scheme:dark){:root{--bg:#0a1030;--card:#17204a;--ink:#eef0ff;color-scheme:dark}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:16px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--ink);max-width:560px;margin:auto;padding:0 0 calc(80px + env(safe-area-inset-bottom))}
+header{background:var(--blue);color:var(--gold);display:flex;gap:10px;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;border-bottom:4px solid var(--gold)}
+header img{width:44px;height:44px;border-radius:50%}
+main{padding:12px}h2{margin:16px 0 8px;font-size:18px}
+.c{background:var(--card);border-radius:12px;padding:12px;margin-bottom:10px;border-left:5px solid var(--gold)}
+input,select,textarea,button{font:inherit;font-size:16px;width:100%;padding:11px;margin-top:7px;border-radius:8px;border:1px solid #8888;background:var(--card);color:var(--ink)}
+button{background:var(--blue);color:#fff;font-weight:600;border:0}button.alt{background:var(--gold);color:var(--blue)}
+.r{display:flex;gap:7px}label{display:block;margin-top:8px;font-size:14px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--blue);padding:4px 4px calc(4px + env(safe-area-inset-bottom))}
+nav button{background:none;margin:0;font-size:13px;padding:10px 2px}nav button.on{color:var(--gold)}
+small{opacity:.75}
+</style></head><body>
+<header><img src="icon-192.png" alt=""><h1>Alpatris</h1></header>
+<main id="m">Caricamento…</main><nav id="nav" hidden></nav>
+<script type="module">
+import {CONFIG} from './config.js';
+const V='https://www.gstatic.com/firebasejs/12.0.0/firebase-';
+const m=document.getElementById('m'),nav=document.getElementById('nav');
+let A,U,D,auth,db,uid,tab='Home',data={},offs=[],offset=0;
+const el=(tag,props={},...kids)=>{const e=Object.assign(document.createElement(tag),props);e.append(...kids.filter(k=>k!=null&&k!==false));return e};
+const btn=(t,f,cls='')=>el('button',{textContent:t,onclick:f,className:cls});
+const inp=(ph,type='text',value='')=>el('input',{placeholder:ph,type,value,ariaLabel:ph});
+const sel=(opts,v)=>{const s=el('select',{},...opts.map(o=>el('option',{textContent:o,value:o})));if(v)s.value=v;return s};
+const card=(...k)=>el('div',{className:'c'},...k);
+const h=t=>el('h2',{textContent:t});
+const ref=p=>D.ref(db,p);
+const run=p=>p.catch(e=>{console.error(e);alert('Operazione non riuscita. Controlla la connessione, la scadenza o i tuoi permessi.')});
+const now=()=>Date.now()+offset;
+const when=s=>new Date(s).toLocaleString('it-IT',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const me=()=>data.users?.[uid]||{};
+const admin=()=>me().role==='admin';
+const staff=()=>admin()||me().role==='organizzatore';
+const list=o=>Object.entries(o||{}).map(([id,v])=>({id,...v}));
+
+function login(msg=''){
+  nav.hidden=true;
+  const user=inp('Nome utente'),pw=inp('Password (almeno 6 caratteri)','password'),name=inp('Nome e cognome'),code=inp('Codice associazione'),birth=inp('Data di nascita','date');
+  user.autocapitalize='none';
+  const mail=()=>{const u=user.value.trim().toLowerCase();if(!/^[a-z0-9._-]{3,20}$/.test(u))throw alert('Nome utente: 3-20 lettere o numeri, senza spazi.');return u+'@alpatris.app'};
+  const enter=async()=>{const e=mail();try{await U.signInWithEmailAndPassword(auth,e,pw.value)}catch{alert('Nome utente o password errati.')}};
+  const join=async()=>{
+    if(!name.value.trim()||!code.value.trim())return alert('Servono nome e codice associazione.');
+    const e=mail();
+    try{
+      window.joining=true;
+      let c;
+      try{c=await U.createUserWithEmailAndPassword(auth,e,pw.value)}catch{c=await U.signInWithEmailAndPassword(auth,e,pw.value)}
+      await D.set(ref('users/'+c.user.uid),{name:name.value.trim(),role:'player',code:code.value.trim(),birth:birth.value});
+      window.joining=false;start(c.user.uid);
+    }catch{window.joining=false;alert('Registrazione non riuscita: controlla il codice, la password o scegli un altro nome utente.')}
+  };
+  m.replaceChildren(msg,card(h('Accedi'),user,pw,btn('Entra',enter)),
+    card(h('Prima volta?'),el('small',{textContent:'Scrivi nome utente e password qui sopra, poi completa questi campi.'}),name,el('label',{textContent:'Data di nascita'},birth),code,btn('Collegati ad Alpatris',join,'alt')));
+}
+
+function answers(id,max){
+  const all=list(data.rsvp?.[id]).filter(r=>data.users[r.id]).sort((a,b)=>a.t-b.t);
+  const yes=all.filter(r=>r.s==='y'),n=max||yes.length;
+  return{all,ok:yes.slice(0,n),wait:yes.slice(n),maybe:all.filter(r=>r.s==='m'),no:all.filter(r=>r.s==='n'),
+    missing:Object.keys(data.users).filter(u=>!all.some(r=>r.id===u))};
+}
+const names=rs=>rs.map(r=>data.users[r.id||r].name+(r.note?' («'+r.note+'»)':'')).join(', ')||'nessuno';
+
+function eventCard(ev){
+  const a=answers(ev.id,ev.max),mine=data.rsvp?.[ev.id]?.[uid],open=now()<ev.deadline;
+  const c=card(el('strong',{textContent:ev.type+': '+ev.title}),el('div',{textContent:when(ev.date)+', '+ev.place}),
+    el('small',{textContent:(open?'Rispondi entro ':'Risposte chiuse il ')+when(ev.deadline)}));
+  const state=!mine?'Non hai ancora risposto':a.wait.some(r=>r.id===uid)?'Sei in lista d’attesa':{y:'Partecipi',n:'Non partecipi',m:'Sei in forse'}[mine.s];
+  c.append(el('p',{textContent:state}));
+  if(open){
+    const note=inp('Nota, es. arrivo con 15 minuti di ritardo','text',mine?.note||'');note.maxLength=100;
+    const send=s=>run(D.set(ref('rsvp/'+ev.id+'/'+uid),{s,note:note.value.trim(),t:s==='y'&&mine?.s==='y'?mine.t:D.serverTimestamp()}));
+    c.append(note,el('div',{className:'r'},btn('Ci sono',()=>send('y'),'alt'),btn('Forse',()=>send('m')),btn('Non ci sono',()=>send('n'))));
+  }
+  const d=el('details',{open:false},el('summary',{textContent:'Presenti '+a.ok.length+(ev.max?' di '+ev.max:'')+', in attesa '+a.wait.length+', senza risposta '+a.missing.length}));
+  for(const[t,l]of[['Presenti',a.ok],['Lista d’attesa',a.wait],['Forse',a.maybe],['Assenti',a.no],['Senza risposta',a.missing]])d.append(el('p',{textContent:t+': '+names(l)}));
+  c.append(d);
+  if(staff()){
+    if(open&&a.missing.length)c.append(btn('Copia promemoria per WhatsApp',()=>run(navigator.clipboard.writeText('Alpatris, '+ev.title+' '+when(ev.date)+'. Rispondete nell’app entro '+when(ev.deadline)+'. Mancano: '+names(a.missing)).then(()=>alert('Copiato: incollalo nel gruppo.')))));
+    c.append(btn('Elimina evento',()=>{if(confirm('Eliminare l’evento?'))run(D.update(ref(),{['events/'+ev.id]:null,['rsvp/'+ev.id]:null}))}));
+  }
+  return c;
+}
+
+const views={
+  Home(){
+    const next=list(data.events).filter(e=>new Date(e.date)>now()).sort((a,b)=>a.date.localeCompare(b.date));
+    const todo=next.filter(e=>now()<e.deadline&&!data.rsvp?.[e.id]?.[uid]).length;
+    const out=[];
+    if(todo)out.push(card(el('strong',{textContent:'Devi rispondere a '+todo+' eventi: apri il calendario.'})));
+    const md=new Date().toISOString().slice(5,10);
+    list(data.users).filter(u=>u.birth?.slice(5)===md).forEach(u=>out.push(card('Oggi è il compleanno di '+u.name+' 🎉')));
+    out.push(h('Prossimo appuntamento'),next[0]?eventCard(next[0]):card('Nessun evento in programma.'),h('Bacheca'));
+    if(admin()){const t=el('textarea',{placeholder:'Scrivi una comunicazione',rows:3});out.push(card(t,btn('Pubblica',()=>t.value.trim()&&run(D.set(D.push(ref('news')),{text:t.value.trim(),t:now()})),'alt')))}
+    list(data.news).sort((a,b)=>b.t-a.t).forEach(n=>out.push(card(el('p',{textContent:n.text}),el('small',{textContent:when(n.t)}),admin()&&btn('Elimina',()=>confirm('Eliminare?')&&run(D.remove(ref('news/'+n.id)))))));
+    return out;
+  },
+  Calendario(){
+    const out=[];
+    if(staff()){
+      const type=sel(['Allenamento','Partita','Torneo','Appuntamento']),title=inp('Titolo'),date=inp('Data','datetime-local'),dead=inp('Scadenza','datetime-local'),place=inp('Campo o luogo'),max=inp('Posti massimi (vuoto = senza limite)','number');
+      out.push(el('details',{className:'c'},el('summary',{textContent:'Crea un evento'}),type,title,el('label',{textContent:'Giorno e ora'},date),el('label',{textContent:'Scadenza risposte (vuota = inizio evento)'},dead),place,max,btn('Crea evento',()=>{
+        if(!title.value.trim()||!date.value)return alert('Servono titolo, giorno e ora.');
+        run(D.set(D.push(ref('events')),{type:type.value,title:title.value.trim(),date:date.value,place:place.value.trim(),max:+max.value||0,deadline:new Date(dead.value||date.value).getTime()}));
+      },'alt')));
+    }
+    const ev=list(data.events).sort((a,b)=>a.date.localeCompare(b.date)),day=864e5;
+    out.push(h('In programma'),...ev.filter(e=>new Date(e.date)>now()-day/6).map(eventCard),h('Storico'),...ev.filter(e=>new Date(e.date)<=now()-day/6).reverse().map(eventCard));
+    return out;
+  },
+  Squadra(){
+    const past=list(data.events).filter(e=>new Date(e.date)<now());
+    const out=[h('La squadra')];
+    list(data.users).sort((a,b)=>a.name.localeCompare(b.name)).forEach(u=>{
+      const n=past.filter(e=>answers(e.id,e.max).ok.some(r=>r.id===u.id)).length;
+      const c=card(el('strong',{textContent:u.name}),el('div',{textContent:u.role+', presenze '+n+' su '+past.length}),u.birth&&el('small',{textContent:'Compleanno '+u.birth.slice(8)+'/'+u.birth.slice(5,7)}));
+      if(admin()&&u.id!==uid){const s=sel(['player','organizzatore','admin'],u.role);s.onchange=()=>run(D.set(ref('users/'+u.id+'/role'),s.value));c.append(s)}
+      out.push(c);
+    });
+    out.push(btn('Esci',()=>U.signOut(auth)));
+    return out;
+  },
+  Cassa(){
+    const mv=list(data.money).sort((a,b)=>b.t-a.t),eur=v=>v.toLocaleString('it-IT',{style:'currency',currency:'EUR'});
+    const groups={};mv.forEach(x=>groups[x.g]=(groups[x.g]||0)+x.a);
+    const out=[h('Saldo '+eur(mv.reduce((s,x)=>s+x.a,0))),card(...Object.entries(groups).map(([g,v])=>el('div',{textContent:g+': '+eur(v)})))];
+    if(admin()){
+      const kind=sel(['Entrata','Spesa']),g=sel(['Quote','Raccolta fondi','Tornei','Campi','Altro']),d=inp('Descrizione, es. quota gennaio Mario'),a=inp('Importo in euro','number');
+      out.push(card(kind,g,d,a,btn('Registra',()=>{const v=Math.abs(+a.value);if(!v||!d.value.trim())return alert('Servono descrizione e importo.');run(D.set(D.push(ref('money')),{d:d.value.trim(),g:g.value,a:kind.value==='Spesa'?-v:v,t:now()}))},'alt')));
+    }
+    mv.forEach(x=>out.push(card(el('strong',{textContent:eur(x.a)}),el('div',{textContent:x.d}),el('small',{textContent:x.g+', '+when(x.t)}),admin()&&btn('Elimina',()=>confirm('Eliminare il movimento?')&&run(D.remove(ref('money/'+x.id)))))));
+    return out;
+  }
+};
+
+let pending=false;
+function render(force){
+  if(!data.users?.[uid])return;
+  if(!force&&m.contains(document.activeElement)&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){pending=true;return}
+  pending=false;nav.hidden=false;
+  nav.replaceChildren(...Object.keys(views).map(t=>btn(t,()=>{tab=t;render(true);scrollTo(0,0)},t===tab?'on':'')));
+  m.replaceChildren(...views[tab]());
+}
+document.addEventListener('focusout',()=>setTimeout(()=>pending&&render()));
+
+function stop(){offs.forEach(f=>f());offs=[];data={}}
+function start(id){
+  stop();uid=id;
+  for(const k of['users','events','rsvp','news','money'])offs.push(D.onValue(ref(k),s=>{data[k]=s.val()||{};render()},()=>{if(k==='users')login(card('Profilo non attivo: completa la registrazione con il codice.'))}));
+}
+
+try{
+  const[a,u,d]=await Promise.all(['app','auth','database'].map(n=>import(V+n+'.js')));
+  A=a;U=u;D=d;
+  const app=A.initializeApp(CONFIG);auth=U.getAuth(app);db=D.getDatabase(app);
+  D.onValue(ref('.info/serverTimeOffset'),s=>offset=s.val()||0);
+  U.onAuthStateChanged(auth,x=>{if(window.joining)return;if(x)start(x.uid);else{stop();login()}});
+}catch(e){console.error(e);m.textContent='Impossibile collegarsi. Controlla internet e il file config.js.'}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
